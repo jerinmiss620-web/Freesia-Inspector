@@ -1,4 +1,4 @@
-# Freesia 诊断侠 · Freesia Inspector v0.9.8-tt-test.1
+# Freesia 诊断侠 · Freesia Inspector v0.9.8-tt-test.2
 
 **TT 实机测试版**：用于后续 TT 2.4 / iOS 26.2 设备验证，不宣称已正式适配。桌面缺失 API 和移动视口模拟不等于真实 iPhone 验收。
 
@@ -33,13 +33,13 @@
 
 ## RP 使用与采集边界
 
-进入 **运行诊断 → 开始 RP 异常追踪**，启动前选择本次测试的 TLE 状态（默认不确定），然后正常 RP。状态每10秒或关键事件更新：时长、RP次数、上次保存时间、异常信号。无额外逐秒刷新计时器。
+推荐流程：**开始 RP 异常追踪 → 最小化诊断侠 → 正常 RP → 异常发生后重新打开诊断侠 → 复制恢复报告**。启动前选择本次测试的 TLE 状态（默认不确定），设备信息可选填。最小化期间继续采集。状态每10秒或关键事件更新：时长、RP次数、上次保存时间、异常信号。无额外逐秒刷新计时器。
 
-只订阅已验证的 SillyTavern.getContext().eventSource / eventTypes：GENERATION_STARTED、GENERATION_ENDED、CHAT_CHANGED、CHAT_LOADED。记录生成次数、持续时间和未捕获结束的状态，不读取事件载荷。
+使用已核对 ST 1.19.0 / TT 2.4.0 的原生事件签名：GENERATION_STARTED(type, options, dryRun) 仅建立待确认事件，随后 GENERATE_AFTER_DATA(data, false) 才确认非 Dry Run 的 normal / swipe / regenerate / continue 流程；GENERATION_STOPPED 与 GENERATION_ENDED 分别记录主动停止和流程结束。普通翻页不计数，不排除真正的 swipe 生成；缺少参数、后续事件或未知生成类型保留未确认记录，不计入 RP 或缺失结束。只读取类型及 dryRun 布尔值，不访问 options / data 内容。确认的是请求准备流程，不证明服务端已收到请求或生成成功。
 
 必要信号只有页面生命周期、导航类型、JS错误类型及直接来源、未处理拒绝、支持时的 Long Task / Long Animation Frame、10秒级心跳的明显定时器延迟。最多两个 PerformanceObserver。无已验证可靠低成本内存接口，标记 unavailable。
 
-RP 不启动原 Timeline、性能采样器、DOM监测器或来源追踪器，不扫描 DOM/CSSOM/图片/第三方源码，不做 RAF、逐token记录、fetch/XHR包装或全局 monkey patch。结束时移除本次监听、观察器、定时器及会话锁。
+RP 不启动原 Timeline、性能采样器、DOM监测器或来源追踪器，仅在启动时读取已有扩展管理条目的标识，不扫描 CSSOM/图片/第三方源码，不做 RAF、逐token记录、fetch/XHR包装或全局 monkey patch。结束时移除本次监听、观察器、定时器及会话锁。
 
 ## 保存与恢复
 
@@ -56,15 +56,19 @@ RP 不启动原 Timeline、性能采样器、DOM监测器或来源追踪器，�
 
 一个“导出 RP 异常报告”按钮生成 `Freesia-RP-Incident-日期时间.json`，类型 `freesia-rp-incident-v1`。当前采样需先结束；已有恢复记录可在新采样期间单独导出。
 
-默认最多20KiB：最近60秒关键时间线、恢复后最初15秒页面状态，合计最多40条事件；最多5组错误、5个来源候选、5项LoAF脚本活动，长任务按10秒时间段聚合。生成阶段、未捕获结束与最后正常心跳另有摘要。省略、丢弃数量明确列出。不会附加旧主题报告或完整 Timeline。
+默认最多20KiB：最近60秒关键时间线、恢复后最初15秒页面状态，合计最多40条事件；最多5组错误、5个来源候选、5项LoAF脚本活动，长任务按10秒时间段聚合。额外保留最近3次已确认 RP 的开始、结束、时长及结束状态，即使生成超过60秒或5分钟也不会丢失该摘要；与时间线去重，不重复输出 latestGeneration。省略、丢弃数量明确列出。不会附加旧主题报告或完整 Timeline。
 
-宿主识别优先读取 TT 公开标识 `window.__TAURITAVERN__` 和 `window.__TAURITAVERN_HOST__`；平台类型优先使用后者的 `platform` / `kind`。缺少 TT 标识时保留通用 Tauri、SillyTavern 兼容宿主和普通浏览器回退。平台 UA 仅作类型线索，不读取或推断 iOS UA 版本；真实系统版本保持 unavailable，TT 发行版本未读取。API 状态按实际启用情况记录，JS Heap 不进行采样。
+宿主识别优先读取 TT 公开标识 `window.__TAURITAVERN__` 和 `window.__TAURITAVERN_HOST__`；平台类型优先使用后者的 `platform` / `kind`。缺少 TT 标识时保留通用 Tauri、SillyTavern 兼容宿主和普通浏览器回退。平台 UA 仅作类型线索，不读取或推断 iOS UA 版本；真实系统版本和设备型号无法验证时保持 unavailable，手填值单独标注 user-provided。真实 TT native IPC 可用时，启动追踪仅调用一次 get_client_version、get_tauritavern_settings、get_extensions，提取发行版本、修订号、高清头像开关与扩展名称；不调用 Web Host HTTP 回退。没有已验证的独立构建号则保持 unavailable。API 状态按实际启用情况记录，JS Heap 不进行采样。
 
 来源只用 inspector / host / tle / third_party / unknown；等级为 direct / correlated / unknown。错误位置和LoAF脚本活动是直接观察，不证明导致黑屏；长任务和定时器延迟不提供脚本因果。没有已验证的 TLE 公开只读接口，TLE 自动检测与模块状态均为 unavailable；报告仅保存用户确认的 enabled / disabled，未确认则为 unknown，不读取内部变量。
 
 RP 不记录聊天、思维链、提示词、角色卡、世界书、输入值、密码、凭证、Cookie、DOM正文、图片内容、完整存储或URL查询参数。错误消息与堆栈正文不保存；脚本URL去凭证、查询、片段并对路径作有界脱敏。所有报告本地生成，不上传。
 
-正式报告标题右侧提供复制按钮，使用与对应导出一致的完整 JSON 或 Markdown；成功提示“报告已复制”，失败保留可选中的手动复制文本。复制不会清除记录或停止采样。
+启动追踪时保存紧凑 configuration 快照，恢复时不读取重启后的当前配置。完整预设名称优先使用 TavernHelper.getLoadedPresetName()，回退原生预设管理器；不从名称猜测预设版本。模型、流式及上下文等字段标注为当前配置，不等同于实际请求采用的配置。仅在确认生成时检查预设、API、模型和流式是否变化，最多保留3条变化；心跳不重复读取环境清单。
+
+扩展清单使用 TT 原生发现结果或已渲染的原生管理元数据；ST 后者可能不完整，coverage 明确标注 partial/unavailable。助手脚本只提取名称和开关，不访问源码；启用项、文件夹和作用域开关分开记录，角色脚本作用域总开关缺少可验证的公开元数据接口时为 unavailable。正则只计数，不保存名称、表达式或替换正文；预设作用域按已核对的助手4.x接口读取。预设版本、真实设备/系统版本、实际请求配置等取不到时均不猜测。清单超出预算先省略停用项，报告记录省略项及数量；完整预设名称极端超限时整项标明省略，不截取成另一个名称。
+
+查看报告可检查名称，勾选“隐藏报告中的名称与手填设备信息”同时作用于复制和导出，原快照不变。正式报告标题右侧提供复制按钮，使用与对应导出一致的完整 JSON 或 Markdown；成功提示“报告已复制”，失败保留可选中的手动复制文本。复制不会清除记录或停止采样。
 
 正常结束采样时，仍在生成的 RP 只记录停止时状态，不增加缺失结束计数。性能聚合保留起止时间、时间桶和 RP 序号；跨边界为 unknown，明确在生成外为 outside-generation。缓冲区优先保留生成、生命周期、错误与恢复关键事件，并按实际淘汰记录分类计数；旧记录无法追溯的分类归 other，关键事件历史数量保持未知。
 
@@ -84,6 +88,6 @@ startupLight、keepLightOnClose 默认关闭，保留已有用户设置。原“
 
 自身开销只统计采集回调、数据库事务墙钟时间与丢弃量，不等于整页 CPU 占用或移动设备开销保证。
 
-没有真实 iPhone + TT 2.4 测试。页面JS无法确认WebView内容进程终止、系统OOM或GPU原因；后台暂停和心跳断续不会认定为OOM，pagehide也不能证明或排除崩溃。桌面模拟刷新/中断不等于已验证iOS进程终止。
+本版本修正基于用户的真实 iPhone / iOS 26.2 / TT 2.4 反馈；本轮开发验证为桌面模拟，尚未完成新版实机验收。页面JS无法确认WebView内容进程终止、系统OOM或GPU原因；后台暂停和心跳断续不会认定为OOM，pagehide也不能证明或排除崩溃。桌面模拟刷新/中断不等于已验证iOS进程终止。
 
 回退：停止采集并停用新版，用升级前备份覆盖原 ThemeInspector 目录中的四个文件，再刷新。旧内部标识、基线与设置格式保留；新版RP专用库不被旧版使用。不要同时启用两份。
