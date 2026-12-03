@@ -1,12 +1,12 @@
 {
   "display_name": "Freesia 诊断侠",
   "description": "TT 实机测试版；未完成真实 iPhone / TT 适配验收。酒馆运行环境诊断与异常追踪工具。",
-  "loading_order": 100,
+  "loading_order": -1000,
   "requires": [],
   "optional": [],
   "js": "index.js",
   "author": "Local theme inspector project",
-  "version": "0.9.8-tt-test.2",
+  "version": "0.9.8-tt-test.3",
   "homePage": "",
   "auto_update": false
 }
