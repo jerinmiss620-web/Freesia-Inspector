@@ -1,4 +1,4 @@
-# Freesia 诊断侠 · Freesia Inspector v0.9.9-forensics.2
+# Freesia 诊断侠 · Freesia Inspector v0.9.9-forensics.3
 
 **TT 实机测试版**：用于后续 TT 2.4 / iOS 26.2 设备验证，不宣称已正式适配。桌面缺失 API 和移动视口模拟不等于真实 iPhone 验收。
 
@@ -105,3 +105,17 @@ startupLight、keepLightOnClose 默认关闭，保留已有用户设置。原“
 - DOM 的首个操作栈与后续执行上下文样本分开标注；后续嵌套调用者未独立采样时不声称直接作者。回调累计耗时对应注册责任、含嵌套执行，不是独占 CPU 时间。
 
 验收与性能证据见源码包 docs。桌面浏览器合成 RP 对照不等于 TT/iOS 实机验收。极短微任务负载的相对开销仍高于 5%；不能据合成渲染结果保证全部负载。宿主未提供的 WebContent/OOM 原因、既有异步任务、缓存原生入口及不可访问 Realm 均明确列为限制。
+
+## TLE 异步自动检测修复（forensics.3）
+
+无需手动选择 TLE 状态。初始化、开始 RP 采样及生成报告时只读检测一次；`RPTrace.report()` 现在返回 Promise，界面查看和导出均等待完成，复制使用已完成的报告。并发报告共享正在进行的读取，心跳不读取模块清单。历史记录保留采样时的 TLE 快照，当前读取放在 `runtime.tleAtReport`；若两者相同，后者明确引用 `runtime.tle`，避免重复存储模块清单。
+
+- Core：`window.__TAVERN_LAYOUT_ENGINE_V02__` 的 `version / ready / moduleApiVersion`。
+- Kernel Inventory：`modules.list()` 的同步快照，保留 `id / name / version / apiVersion / parentId / dependencies / permissions / settingsSchemaVersion / enabledByDefault / status / error / startedAt`。
+- Loader Inventory：等待 `moduleLoader.list()` 的 Promise，同时兼容同步数组。保留 `id / name / version / availableVersion / status / installed / enabled / lastKnownGoodVersion / previousVersion / pendingVersion / error`。仅按 ID 与 Kernel 关联，实际数组数量和两边独有 ID 分开记录。
+- Module Loader 状态：`getStatus()` 仅映射 `channel / started / destroyed / persistentCache / manifestLoaded / moduleCount / lastError`，不再读取臆测的 version、manifestVersion 或嵌套 manifest。状态中的 moduleCount 与清单实际长度分别保留。
+- Bootstrap / Remote Loader：只读已存在的 `__TLE_REMOTE_BOOTSTRAP_V1__`、`__TLE_REMOTE_LOADER_STABLE_V1__`、`__TLE_REMOTE_LOADER_TEST_V1__` 运行对象。没有运行实例不代表未安装。不修改永久 Bootstrap 1.0.6。
+- Promise 默认最多等待 1000 ms；成功后立即清除一次性超时计时器，无轮询、额外事件监听、Observer 或 RAF。超时不能取消宿主工作；后续用户操作复用尚未结束的读取，避免叠加请求。同步宿主函数阻塞无法被 JS 超时器打断。
+- 每个接口记录是否存在、调用成功、返回/解析类型、timeout、异常类型及完整性。接口缺失、类型错误、异常、超时和明确 false 分开表达；保留其他成功读取结果。`complete` 描述接口和清单采集是否完整，字段缺失另见 `fieldIssues`。清单有界保留并明确计数省略，错误正文不导出，避免泄漏 URL 或配置。
+
+本修复不新增网络请求、Manifest 刷新、生命周期调用或配置写入，也不改变责任取证采样语义。测试命令：`node tests/tle-runtime.mjs`；其他 RP 回归与功能回归沿用原测试。自动化基于用户已核对的接口契约；没有真实 iPhone + TT 2.4 实机验收，不宣称移动端验收通过。
