@@ -1,10 +1,10 @@
-# Freesia 诊断侠 · Freesia Inspector v0.9.9-forensics.3
+# Freesia 诊断侠 · Freesia Inspector v0.9.9-forensics.4
 
 **TT 实机测试版**：用于后续 TT 2.4 / iOS 26.2 设备验证，不宣称已正式适配。桌面缺失 API 和移动视口模拟不等于真实 iPhone 验收。
 
 酒馆运行环境诊断与异常追踪工具。
 
-本版重构 JS 身份、冲突证据与事故前活动记录。保留主题诊断、CSS / DOM、图片资源、性能测试、操作录制、来源追踪和历史对照，保留独立 RP 异常追踪。所有持续采样默认关闭，报告本地生成。
+本版完善 RP 中断前证据、可安全观测的导航与页面重写调用，并加入悬浮球自由拖动。保留主题诊断、CSS / DOM、图片资源、性能测试、操作录制、来源追踪和历史对照，保留独立 RP 异常追踪。所有持续采样默认关闭，报告本地生成。
 
 ## 安装
 
@@ -39,7 +39,7 @@
 
 必要信号只有页面生命周期、导航类型、JS错误类型及直接来源、未处理拒绝、支持时的 Long Task / Long Animation Frame、10秒级心跳的明显定时器延迟。最多两个 PerformanceObserver。无已验证可靠低成本内存接口，标记 unavailable。
 
-活动调查开关关闭时，RP 不启动原 Timeline、性能采样器、DOM监测器或来源追踪器，仅在启动时读取已有扩展管理条目的标识，不扫描 CSSOM/图片/第三方源码，不做 RAF、逐token记录、fetch/XHR包装或全局 monkey patch。结束时移除本次监听、观察器、定时器及会话锁。
+活动调查开关关闭时，RP 不启动原 Timeline、性能采样器、DOM监测器或来源追踪器，仅在启动时读取已有扩展管理条目的标识，不扫描 CSSOM/图片/第三方源码，不做 RAF、逐token记录或 fetch/XHR 包装；会话内仅为可安全包装的 History、Document 与根节点移除/替换入口安装有限钩子，逐接口报告覆盖范围。结束时移除本次监听、观察器、定时器及会话锁。
 
 ## 保存与恢复
 
@@ -60,7 +60,7 @@
 
 宿主识别优先读取 TT 公开标识 `window.__TAURITAVERN__` 和 `window.__TAURITAVERN_HOST__`；平台类型优先使用后者的 `platform` / `kind`。缺少 TT 标识时保留通用 Tauri、SillyTavern 兼容宿主和普通浏览器回退。平台 UA 仅作类型线索，不读取或推断 iOS UA 版本；真实系统版本和设备型号无法验证时保持 unavailable，手填值单独标注 user-provided。真实 TT native IPC 可用时，启动追踪仅调用一次 get_client_version、get_tauritavern_settings、get_extensions，提取发行版本、修订号、高清头像开关与扩展名称；不调用 Web Host HTTP 回退。没有已验证的独立构建号则保持 unavailable。API 状态按实际启用情况记录，JS Heap 不进行采样。
 
-未启用活动调查时保留旧版来源格式；启用后使用稳定脚本ID、来源类型、创建者/注入者和识别限制。错误位置和LoAF脚本活动是直接观察，不证明导致黑屏；长任务和定时器延迟不提供脚本因果。TLE 使用运行实例及 modules.list / moduleLoader.getStatus / moduleLoader.list 自动只读检测；缺失字段显示 unavailable，读取失败保留原因。
+未启用活动调查时，导航及错误证据也会尝试读取已有来源元数据；启用活动调查后追加执行责任、创建者/注入者和识别限制。错误位置和LoAF脚本活动是直接观察，不证明导致黑屏；长任务和定时器延迟不提供脚本因果。TLE 使用运行实例及 modules.list / moduleLoader.getStatus / moduleLoader.list 自动只读检测；缺失字段显示 unavailable，读取失败保留原因。
 
 RP 不记录聊天、思维链、提示词、角色卡、世界书、输入值、密码、凭证、Cookie、DOM正文、图片内容、完整存储或URL查询参数。错误消息与堆栈正文不保存；脚本URL去凭证、查询、片段并对路径作有界脱敏。所有报告本地生成，不上传。
 
@@ -119,3 +119,15 @@ startupLight、keepLightOnClose 默认关闭，保留已有用户设置。原“
 - 每个接口记录是否存在、调用成功、返回/解析类型、timeout、异常类型及完整性。接口缺失、类型错误、异常、超时和明确 false 分开表达；保留其他成功读取结果。`complete` 描述接口和清单采集是否完整，字段缺失另见 `fieldIssues`。清单有界保留并明确计数省略，错误正文不导出，避免泄漏 URL 或配置。
 
 本修复不新增网络请求、Manifest 刷新、生命周期调用或配置写入，也不改变责任取证采样语义。测试命令：`node tests/tle-runtime.mjs`；其他 RP 回归与功能回归沿用原测试。自动化基于用户已核对的接口契约；没有真实 iPhone + TT 2.4 实机验收，不宣称移动端验收通过。
+
+## RP 中断取证与悬浮球拖动（forensics.4）
+
+以 forensics.3 为基线。报告首先展示中断分类、最后生成状态和故障前15秒关键事件。History、document.open/write/writeln/close、根节点移除/替换的调用记录包含来源、版本、调用位置、调用前后状态和原生返回/抛错结果；捕获调用不代表已经证明它造成黑屏。Chrome 的 Location 方法不可配置，本版如实标记 unavailable，绝不强制覆盖。
+
+页面实例重新创建与原生 WebView 重建分别标注。只有浏览器恢复页的 navigation entry 才确认 reload；无原生证据时，WKWebView 终止和 OOM 始终 unconfirmed。活动聊天从存在到不存在只是返回首页候选。通过旧会话锁与 IndexedDB 恢复已提交证据；后台暂停、正常结束和生成中手动停止不认定崩溃。
+
+普通 DOM 操作在已知异步任务内沿用注册上下文，不重新逐次抓栈；上下文之外每秒最多4次抽样，开始新会话重置抽样额度。DOM 突增、异常和导航另保留关键调用位置。嵌套调用作者与注册责任严格区分，未抽样操作不借用其他脚本身份。保持既有容量边界和批量保存。
+
+小花支持鼠标和触摸拖动，6像素阈值区分点击；结束拖动仅写入一次位置，取消不写入。刷新恢复，视口或方向变化修正边界，并避让公开的酒馆输入/发送/菜单区域。只读取少量固定锚点，不扫描正文、不轮询；自定义控件或无空闲空间时不能保证完全避让。位置存储失败时仍可在当前页面移动。触摸已用 Chrome 实际触摸事件仿真验证，尚未完成真实 iPhone/iPad + TT 2.4 验收。
+
+完整修改清单、性能实测及限制见 `docs/Freesia-v0.9.9-forensics.4.md`；原始测试数据在 `docs/evidence-v0.9.9-forensics.4/`。
